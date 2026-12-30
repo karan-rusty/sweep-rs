@@ -1,6 +1,7 @@
 use crate::utils::{newest_source, size};
+use rayon::prelude::*;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use walkdir::WalkDir;
 
 pub struct Found {
@@ -18,11 +19,18 @@ fn is_build_folder(p: &Path, name: &str) -> bool {
     }
 }
 
+fn measure(path: PathBuf) -> Found {
+    let parent = path.parent().unwrap();
+    let (size, t) = size(&path);
+    let repo = parent.ancestors().find(|p| p.join(".git").exists());
+    let t = t.max(newest_source(repo.unwrap_or(parent)));
+    let days = t.elapsed().unwrap_or_default().as_secs() / 86400;
+    Found { size, days, path }
+}
+
 pub fn scan(dir: &str, min_days: u64) -> Vec<Found> {
     let start = Instant::now();
-    let mut t_size = Duration::ZERO;
-    let mut t_src = Duration::ZERO;
-    let mut found = vec![];
+    let mut paths = vec![];
     let mut it = WalkDir::new(dir).into_iter();
     while let Some(e) = it.next() {
         let Ok(e) = e else { continue };
@@ -31,28 +39,16 @@ pub fn scan(dir: &str, min_days: u64) -> Vec<Found> {
         }
         let name = e.file_name().to_string_lossy();
         if is_build_folder(e.path(), &name) {
-            let parent = e.path().parent().unwrap();
-            let t0 = Instant::now();
-            let (bytes, t) = size(e.path());
-            t_size += t0.elapsed();
-            let repo = parent.ancestors().find(|p| p.join(".git").exists());
-            let t0 = Instant::now();
-            let t = t.max(newest_source(repo.unwrap_or(parent)));
-            t_src += t0.elapsed();
-            let days = t.elapsed().unwrap_or_default().as_secs() / 86400;
-            if days >= min_days {
-                found.push(Found {
-                    size: bytes,
-                    days,
-                    path: e.path().to_path_buf(),
-                });
-            }
+            paths.push(e.path().to_path_buf());
             it.skip_current_dir();
         } else if name == "node_modules" || name.starts_with(".") {
             it.skip_current_dir();
         }
     }
-    println!("all {:?} size {t_size:?} source {t_src:?}", start.elapsed());
+    eprintln!("found {:?}", start.elapsed());
+    let mut found: Vec<Found> = paths.into_par_iter().map(measure).collect();
+    eprintln!("measure {:?}", start.elapsed());
+    found.retain(|f| f.days >= min_days);
     found.sort_by_key(|f| std::cmp::Reverse(f.size));
     found
 }
