@@ -1,12 +1,23 @@
 use bytesize::ByteSize;
 use dialoguer::{Confirm, MultiSelect};
 use std::io::IsTerminal;
-use walkdir::WalkDir;
 
 mod scan;
 mod utils;
-use scan::{Found, is_build_folder};
-use utils::{newest_source, size};
+use scan::Found;
+
+fn delete(f: &Found) -> u64 {
+    match std::fs::remove_dir_all(&f.path) {
+        Ok(_) => {
+            println!("deleted {}", f.path.display());
+            f.size
+        }
+        Err(e) => {
+            println!("FAILED {}: {}", f.path.display(), e);
+            0
+        }
+    }
+}
 
 fn main() {
     let dir = std::env::args().nth(1).unwrap();
@@ -15,33 +26,7 @@ fn main() {
         .unwrap_or("0".to_string())
         .parse()
         .unwrap();
-    let mut found = vec![];
-    let mut it = WalkDir::new(dir).into_iter();
-    while let Some(e) = it.next() {
-        let Ok(e) = e else { continue };
-        if !e.file_type().is_dir() || e.depth() == 0 {
-            continue;
-        }
-        let name = e.file_name().to_string_lossy();
-        if is_build_folder(e.path(), &name) {
-            let parent = e.path().parent().unwrap();
-            let (bytes, t) = size(e.path());
-            let repo = parent.ancestors().find(|p| p.join(".git").exists());
-            let t = t.max(newest_source(repo.unwrap_or(parent)));
-            let days = t.elapsed().unwrap_or_default().as_secs() / 86400;
-            if days >= min_days {
-                found.push(Found {
-                    size: bytes,
-                    days,
-                    path: e.path().to_path_buf(),
-                });
-            }
-            it.skip_current_dir();
-        } else if name == "node_modules" || name.starts_with(".") {
-            it.skip_current_dir();
-        }
-    }
-    found.sort_by_key(|f| std::cmp::Reverse(f.size));
+    let found = scan::scan(&dir, min_days);
     let mut total = 0;
     let mut lines = vec![];
     for f in &found {
@@ -79,14 +64,7 @@ fn main() {
     }
     let mut freed = 0;
     for i in picked {
-        let f = &found[i];
-        match std::fs::remove_dir_all(&f.path) {
-            Ok(_) => {
-                println!("deleted {}", f.path.display());
-                freed += f.size;
-            }
-            Err(e) => println!("FAILED {}: {}", f.path.display(), e),
-        }
+        freed += delete(&found[i]);
     }
     println!("freed {}", ByteSize(freed));
 }
