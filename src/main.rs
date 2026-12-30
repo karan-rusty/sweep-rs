@@ -1,30 +1,17 @@
 use bytesize::ByteSize;
 use dialoguer::{Confirm, MultiSelect};
-use std::collections::HashSet;
 use std::io::IsTerminal;
 use std::path::PathBuf;
 use std::time::SystemTime;
 use walkdir::WalkDir;
-use walkdir::os::unix::MetadataExt;
+
+mod utils;
+use utils::size;
 
 struct Found {
     size: u64,
     days: u64,
     path: PathBuf,
-}
-
-fn size(p: &std::path::Path) -> (u64, SystemTime) {
-    let mut total = 0;
-    let mut newest = SystemTime::UNIX_EPOCH;
-    let mut seen = HashSet::new();
-    for e in WalkDir::new(p).into_iter().flatten() {
-        let Ok(m) = e.metadata() else { continue };
-        if seen.insert(m.ino()) {
-            total += m.blocks() * 512;
-        }
-        newest = newest.max(m.modified().unwrap());
-    }
-    (total, newest)
 }
 
 fn newest_source(p: &std::path::Path) -> SystemTime {
