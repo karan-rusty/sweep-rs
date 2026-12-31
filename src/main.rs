@@ -5,6 +5,7 @@ use std::io::IsTerminal;
 use std::path::PathBuf;
 
 mod age;
+mod delete;
 mod scan;
 mod size;
 
@@ -81,19 +82,9 @@ fn main() {
         println!("dry run, nothing deleted");
         return;
     }
-    let mut freed = 0;
-    let mut failed = false;
-    for f in picked.iter().map(|i| &found[*i]) {
-        if let Err(e) = std::fs::remove_dir_all(&f.path) {
-            eprintln!("sweep: {}: {e}", f.path.display());
-            failed = true;
-            continue;
-        }
-        println!("deleted {}", f.path.display());
-        freed += f.size;
-    }
+    let (freed, failed) = delete::delete_all(picked.iter().map(|i| &found[*i]));
     println!("freed {}", ByteSize(freed));
-    if failed {
+    if failed > 0 {
         std::process::exit(1);
     }
 }
