@@ -57,3 +57,49 @@ pub fn scan(dir: &Path, min_days: u64) -> Vec<Found> {
     found.sort_by_key(|f| std::cmp::Reverse(f.size));
     found
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn found(dirs: &[&str], files: &[&str]) -> Vec<String> {
+        let tmp = tempfile::tempdir().unwrap();
+        for d in dirs {
+            fs::create_dir_all(tmp.path().join(d)).unwrap();
+        }
+        for f in files {
+            fs::write(tmp.path().join(f), "x").unwrap();
+        }
+        let mut names: Vec<String> = scan(tmp.path(), 0)
+            .iter()
+            .map(|f| {
+                f.path
+                    .strip_prefix(tmp.path())
+                    .unwrap()
+                    .display()
+                    .to_string()
+            })
+            .collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn target_needs_a_cargo_toml() {
+        let got = found(&["app/target", "cc/src/target"], &["app/Cargo.toml"]);
+        assert_eq!(got, ["app/target"]);
+    }
+
+    #[test]
+    fn skips_hidden_folders_but_not_venv() {
+        let dirs = [".tool/target", "py/.venv", "fake/.venv"];
+        let files = [".tool/Cargo.toml", "py/.venv/pyvenv.cfg"];
+        assert_eq!(found(&dirs, &files), ["py/.venv"]);
+    }
+
+    #[test]
+    fn a_file_called_target_is_not_a_folder() {
+        assert!(found(&["app"], &["app/Cargo.toml", "app/target"]).is_empty());
+    }
+}

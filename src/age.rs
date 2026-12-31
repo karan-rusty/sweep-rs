@@ -25,10 +25,10 @@ pub fn newest_source(p: &std::path::Path) -> SystemTime {
             }
             continue;
         }
-        if e.file_type().is_file() {
-            if let Ok(t) = e.metadata().map(|m| m.modified().unwrap()) {
-                newest = newest.max(t);
-            }
+        if e.file_type().is_file()
+            && let Ok(t) = e.metadata().map(|m| m.modified().unwrap())
+        {
+            newest = newest.max(t);
         }
     }
     newest

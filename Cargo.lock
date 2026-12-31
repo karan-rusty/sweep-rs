@@ -414,6 +414,7 @@ dependencies = [
  "ctrlc",
  "dialoguer",
  "rayon",
+ "tempfile",
  "walkdir",
 ]
 

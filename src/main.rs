@@ -7,7 +7,6 @@ use std::path::PathBuf;
 mod age;
 mod scan;
 mod size;
-use scan::Found;
 
 #[derive(Parser)]
 struct Args {
@@ -15,19 +14,8 @@ struct Args {
     dir: PathBuf,
     #[arg(long, value_name = "DAYS", default_value_t = 0)]
     older_than: u64,
-}
-
-fn delete(f: &Found) -> u64 {
-    match std::fs::remove_dir_all(&f.path) {
-        Ok(_) => {
-            println!("deleted {}", f.path.display());
-            f.size
-        }
-        Err(e) => {
-            println!("FAILED {}: {}", f.path.display(), e);
-            0
-        }
-    }
+    #[arg(long)]
+    dry_run: bool,
 }
 
 fn quit() {
@@ -89,9 +77,23 @@ fn main() {
         Ok(false) => return,
         Err(_) => return quit(),
     }
+    if args.dry_run {
+        println!("dry run, nothing deleted");
+        return;
+    }
     let mut freed = 0;
-    for i in picked {
-        freed += delete(&found[i]);
+    let mut failed = false;
+    for f in picked.iter().map(|i| &found[*i]) {
+        if let Err(e) = std::fs::remove_dir_all(&f.path) {
+            eprintln!("sweep: {}: {e}", f.path.display());
+            failed = true;
+            continue;
+        }
+        println!("deleted {}", f.path.display());
+        freed += f.size;
     }
     println!("freed {}", ByteSize(freed));
+    if failed {
+        std::process::exit(1);
+    }
 }
