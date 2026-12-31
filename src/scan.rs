@@ -1,7 +1,9 @@
-use crate::utils::{newest_source, size};
+use crate::age::{newest_source, project};
+use crate::size::size;
 use rayon::prelude::*;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::SystemTime;
 use walkdir::WalkDir;
 
 pub struct Found {
@@ -19,17 +21,14 @@ fn is_build_folder(p: &Path, name: &str) -> bool {
     }
 }
 
-fn measure(path: PathBuf) -> Found {
-    let parent = path.parent().unwrap();
+fn measure(path: PathBuf, sources: &HashMap<PathBuf, SystemTime>) -> Found {
     let (size, t) = size(&path);
-    let repo = parent.ancestors().find(|p| p.join(".git").exists());
-    let t = t.max(newest_source(repo.unwrap_or(parent)));
+    let t = t.max(sources[project(&path)]);
     let days = t.elapsed().unwrap_or_default().as_secs() / 86400;
     Found { size, days, path }
 }
 
 pub fn scan(dir: &str, min_days: u64) -> Vec<Found> {
-    let start = Instant::now();
     let mut paths = vec![];
     let mut it = WalkDir::new(dir).into_iter();
     while let Some(e) = it.next() {
@@ -45,9 +44,15 @@ pub fn scan(dir: &str, min_days: u64) -> Vec<Found> {
             it.skip_current_dir();
         }
     }
-    eprintln!("found {:?}", start.elapsed());
-    let mut found: Vec<Found> = paths.into_par_iter().map(measure).collect();
-    eprintln!("measure {:?}", start.elapsed());
+    let projects: HashSet<PathBuf> = paths.iter().map(|p| project(p).to_path_buf()).collect();
+    let sources = projects
+        .into_par_iter()
+        .map(|p| (p.clone(), newest_source(&p)))
+        .collect();
+    let mut found: Vec<Found> = paths
+        .into_par_iter()
+        .map(|p| measure(p, &sources))
+        .collect();
     found.retain(|f| f.days >= min_days);
     found.sort_by_key(|f| std::cmp::Reverse(f.size));
     found

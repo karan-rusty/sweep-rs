@@ -2,8 +2,9 @@ use bytesize::ByteSize;
 use dialoguer::{Confirm, MultiSelect};
 use std::io::IsTerminal;
 
+mod age;
 mod scan;
-mod utils;
+mod size;
 use scan::Found;
 
 fn delete(f: &Found) -> u64 {
