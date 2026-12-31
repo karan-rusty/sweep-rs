@@ -28,7 +28,7 @@ fn measure(path: PathBuf, sources: &HashMap<PathBuf, SystemTime>) -> Found {
     Found { size, days, path }
 }
 
-pub fn scan(dir: &str, min_days: u64) -> Vec<Found> {
+pub fn scan(dir: &Path, min_days: u64) -> Vec<Found> {
     let mut paths = vec![];
     let mut it = WalkDir::new(dir).into_iter();
     while let Some(e) = it.next() {

@@ -1,11 +1,21 @@
 use bytesize::ByteSize;
-use dialoguer::{Confirm, MultiSelect};
+use clap::Parser;
+use dialoguer::{Confirm, MultiSelect, console::Term};
 use std::io::IsTerminal;
+use std::path::PathBuf;
 
 mod age;
 mod scan;
 mod size;
 use scan::Found;
+
+#[derive(Parser)]
+struct Args {
+    #[arg(default_value = ".")]
+    dir: PathBuf,
+    #[arg(long, value_name = "DAYS", default_value_t = 0)]
+    older_than: u64,
+}
 
 fn delete(f: &Found) -> u64 {
     match std::fs::remove_dir_all(&f.path) {
@@ -20,14 +30,26 @@ fn delete(f: &Found) -> u64 {
     }
 }
 
+fn quit() {
+    let _ = Term::stderr().show_cursor();
+    std::process::exit(130);
+}
+
 fn main() {
-    let dir = std::env::args().nth(1).unwrap();
-    let min_days: u64 = std::env::args()
-        .nth(2)
-        .unwrap_or("0".to_string())
-        .parse()
-        .unwrap();
-    let found = scan::scan(&dir, min_days);
+    let args = Args::parse();
+    ctrlc::set_handler(quit).unwrap();
+    let dir = match args
+        .dir
+        .canonicalize()
+        .and_then(|d| std::fs::read_dir(&d).map(|_| d))
+    {
+        Ok(d) => d,
+        Err(e) => {
+            println!("sweep: {}: {e}", args.dir.display());
+            std::process::exit(1);
+        }
+    };
+    let found = scan::scan(&dir, args.older_than);
     let mut total = 0;
     let mut lines = vec![];
     for f in &found {
@@ -50,7 +72,9 @@ fn main() {
         }
         return;
     }
-    let picked = MultiSelect::new().items(&lines).interact_opt().unwrap();
+    let Ok(picked) = MultiSelect::new().items(&lines).interact_opt() else {
+        return quit();
+    };
     let Some(picked) = picked else { return };
     if picked.is_empty() {
         return;
@@ -60,8 +84,10 @@ fn main() {
         sum += found[*i].size;
     }
     let q = format!("delete {} folders, {}?", picked.len(), ByteSize(sum));
-    if !Confirm::new().with_prompt(q).interact().unwrap() {
-        return;
+    match Confirm::new().with_prompt(q).interact() {
+        Ok(true) => {}
+        Ok(false) => return,
+        Err(_) => return quit(),
     }
     let mut freed = 0;
     for i in picked {
