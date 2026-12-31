@@ -25,7 +25,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let photos = tmp.path().join("photos");
         let target = tmp.path().join("target");
-        fs::crate_dir(&photos).unwrap();
+        fs::create_dir(&photos).unwrap();
         fs::write(photos.join("cat.jpg"), "meow").unwrap();
         fs::create_dir(&target).unwrap();
         std::os::unix::fs::symlink(&photos, target.join("link")).unwrap();
@@ -35,7 +35,7 @@ mod tests {
             days: 0,
             path,
         };
-        let list = [make(temp.path().join("gone"), 5), make(target.clone(), 7)];
+        let list = [make(tmp.path().join("gone"), 5), make(target.clone(), 7)];
         assert_eq!(delete_all(list.iter()), (7, 1));
         assert!(!target.exists());
         assert!(photos.join("cat.jpg").exists());
